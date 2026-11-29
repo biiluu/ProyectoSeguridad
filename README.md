@@ -321,7 +321,37 @@ A continuación se documentan únicamente la vulnerabilidad web implementada en 
   - **Estado actual:** **pendiente de comprobar en la VM definitiva del Laboratorio 4 desde otra computadora física por Ethernet**; no se afirma que sea accesible externamente hasta ejecutar y confirmar la prueba en sitio.
 - **Mitigación:** cerrar el puerto `3306/TCP` en el firewall de Ubuntu (`sudo ufw deny 3306/tcp`) y enlazar la publicación de Docker/MySQL únicamente a loopback (`127.0.0.1:3308:3306` en `docker-compose.yml` o `bind-address = 127.0.0.1` en MySQL nativo), ya que el backend Node.js corre en la misma VM y no requiere exponer el puerto `3306` al exterior.
 
-### 5.3 Resumen de vulnerabilidades
+### 5.3 Paso a paso para reproducir y capturar evidencias
+
+#### A. Reproducción y evidencias de IDOR (`GET /api/admin/usuarios/:id`)
+
+1. **Verificar servicios activos en la VM y sesión activa en el navegador:** confirmar que MySQL y Node.js (`:5048`) están operativos y que la sesión con el usuario `Comprador` (`U001`) se encuentra iniciada (`COOKIE_SECURE=false` en HTTP).
+
+   ![Captura IDOR 1: Servicios activos y sesión iniciada como U001](docs/capturas/idor-paso-1-sesion-u001.png)
+
+2. **Comprobar respuesta `401 Unauthorized` sin sesión activa:** solicitar `/api/admin/usuarios/U002` sin token/cookie para verificar que el endpoint exige autenticación previa (`verifyToken`).
+
+   ![Captura IDOR 2: Respuesta 401 sin token de sesión](docs/capturas/idor-paso-2-sin-sesion-401.png)
+
+3. **Confirmar restricción `403 Forbidden` en rutas administrativas protegidas con `verificarRolAdmin`:** con la sesión de `U001` activa, comprobar que el listado administrativo (`/api/admin/usuarios` o `/admin-usuarios.html`) bloquea el acceso a un usuario con rol `Comprador`.
+
+   ![Captura IDOR 3: Respuesta 403 o redirección en ruta administrativa con rol Comprador](docs/capturas/idor-paso-3-admin-denegado-403.png)
+
+4. **Ejecutar la consulta IDOR sobre otra cuenta (`U002` o `admin01`) con sesión de `U001`:** realizar la petición `GET /api/admin/usuarios/U002` (desde la consola del navegador o mediante `?idUsuario=U002` en la interfaz) y verificar la respuesta `200 OK` con los datos del usuario consultado.
+
+   ![Captura IDOR 4: Respuesta 200 obteniendo datos de U002 con sesión de U001](docs/capturas/idor-paso-4-consulta-u002-200.png)
+
+#### B. Reproducción y evidencias de puerto MySQL expuesto (`TCP 3306`)
+
+1. **Verificar publicación del puerto `3306/TCP`, firewall `ufw` e IP Ethernet en la VM:** confirmar que el servicio escucha en `3306`, revisar el estado de `ufw` y anotar la dirección IP asignada en la interfaz puenteada (`ip -4 addr show`).
+
+   ![Captura MySQL 1: Puerto 3306 en escucha, estado ufw e IP de la VM](docs/capturas/mysql-3306-paso-1-vm-puerto-ip.png)
+
+2. **Comprobar acceso al puerto `3306/TCP` desde otra computadora física por Ethernet:** desde un equipo distinto en la red del laboratorio conectado por cable Ethernet RJ45 (no solo desde el host mediante Host-Only), verificar alcance TCP y conexión MySQL contra `<IP_VM>:3306`.
+
+   ![Captura MySQL 2: Prueba de conexión al puerto 3306 desde otro equipo por Ethernet](docs/capturas/mysql-3306-paso-2-acceso-ethernet.png)
+
+### 5.4 Resumen de vulnerabilidades
 
 | # | Vulnerabilidad / Hallazgo | Componente / Endpoint / Puerto | OWASP / CWE | Severidad | Descripción e impacto observado | Mitigación |
 | :---: | :--- | :--- | :---: | :---: | :--- | :--- |
